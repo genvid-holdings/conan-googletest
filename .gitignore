@@ -5,3 +5,5 @@
 /conaninfo.txt
 /conanbuildinfo.txt
 /conanbuildinfo.cmake
+test_package/build/
+__pycache__/

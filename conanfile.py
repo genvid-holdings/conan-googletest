@@ -1,11 +1,11 @@
-from conans import ConanFile
+from conans import ConanFile, CMake
 import os
-from conans.tools import download
-from conans.tools import unzip
+from conans.tools import download, unzip, replace_in_file
 
 
 class GoogleTestConan(ConanFile):
     name = 'googletest'
+    description = "Google Testing Framework"
     license = 'Copyright 2008, Google Inc.'  # See https://github.com/google/googletest/blob/release-1.8.0/googletest/LICENSE
     version = '1.8.0'
     release_version = 'release-{ver}'.format(ver=version)
@@ -50,16 +50,26 @@ class GoogleTestConan(ConanFile):
         download(url, zip_name)
         unzip(zip_name)
         os.unlink(zip_name)
+        cmakelists = os.path.join(self.src_dir, "CMakeLists.txt")
+        print("Patching", cmakelists)
+        replace_in_file(
+            cmakelists,
+            "project(gtest CXX C)",
+            '''project(gtest CXX C)
+include(${CMAKE_BINARY_DIR}/../conanbuildinfo.cmake)
+conan_basic_setup()''')
 
     def build(self):
-        if not os.path.isdir("{conan_dir}{sep}{src_dir}".format(conan_dir=self.conanfile_directory, sep=os.sep, src_dir=self.src_dir)):
-            self.source()
-
-        option_defines = ' '.join("-D%s=%s" % (opt, val) for (opt, val) in self.options.iteritems() if val is not None)
-        option_defines += ' -DGTEST_CREATE_SHARED_LIBRARY=' + ('1' if self.options['BUILD_SHARED_LIBS'] == 'ON' else '0')
-
-        self.run("cmake {src_dir} -B{build_dir} {defines}".format(src_dir=self.src_dir, build_dir=self.build_dir, defines=option_defines))
-        self.run("cmake --build {build_dir}".format(build_dir=self.build_dir))
+        cmake = CMake(self)
+        defs = {}
+        for opt, val in self.options.iteritems():
+            if val is not None:
+                defs[opt] = val
+        defs["GTEST_CREATE_SHARED_LIBRARY"] = ('1' if self.options['BUILD_SHARED_LIBS'] == 'ON' else '0')
+        cmake.configure(defs=defs,
+                        source_dir=os.path.join(self.conanfile_directory, self.src_dir),
+                        build_dir=os.path.join(self.conanfile_directory, self.build_dir))
+        cmake.build()
 
     def package(self):
         self.copy('*', dst='cmake', src="{src_dir}/cmake".format(src_dir=self.src_dir), keep_path=True)
